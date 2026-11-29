@@ -3330,13 +3330,35 @@ public static class ModelChecks
             }
             e(ok && frames.Delay <= 500);
         });
+        T("port animation: slow confirmed colors reach the next paint and fast playback resumes", e =>
+        {
+            var frames = new ColorFrames();
+            var time = 0;
+            var level = 0;
+            frames.Push(Colors(("1", new double[] { 0, 0, 0 })), time);
+            foreach (var gap in new[] { 323, 407, 502, 132, 627, 800, 1200 })
+            {
+                time += gap;
+                var color = new double[] { ++level, 0, 0 };
+                frames.Push(Colors(("1", color)), time);
+                e(frames.Sample(time)["1"].SequenceEqual(color) && frames.Sample(time + 30)["1"].SequenceEqual(color), "latest confirmed color");
+            }
+            for (var i = 0; i < 10; i++)
+            {
+                time += 40;
+                frames.Push(Colors(("1", new double[] { level + i + 1, 0, 0 })), time);
+                var shown = frames.Sample(time)["1"][0];
+                e(shown >= level && shown <= level + i + 1, "resume from confirmed color");
+            }
+            e(frames.Delay == 120, "fast arrival cadence restored");
+        });
         T("port animation: cadence evidence expires after interruption and stale output holds exactly", e =>
         {
             var frames = new ColorFrames();
             for (var time = 0; time <= 1600; time += 400) frames.Push(new Dictionary<int, double[]> { [1] = [time / 10.0, 0, 0] }, time);
-            e(frames.Delay == 450 && frames.Sample(5000)["1"].SequenceEqual([160, 0, 0]) && frames.Sample(6000)["1"].SequenceEqual([160, 0, 0]), "held");
+            e(frames.Delay == 0 && frames.Sample(5000)["1"].SequenceEqual([160, 0, 0]) && frames.Sample(6000)["1"].SequenceEqual([160, 0, 0]), "held");
             frames.Push(new Dictionary<int, double[]> { [1] = [0, 255, 0] }, 10000);
-            e(frames.Delay == 120 && frames.Sample(11000)["1"].SequenceEqual([0, 255, 0]), "expired");
+            e(frames.Delay == 0 && frames.Sample(10000)["1"].SequenceEqual([0, 255, 0]), "expired");
             frames.Push(new Dictionary<int, double[]> { [1] = [255, 255, 255] }, 9999);
             e(frames.Latest()["1"].SequenceEqual([0, 255, 0]), "older frame ignored");
         });
