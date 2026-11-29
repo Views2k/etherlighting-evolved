@@ -38,6 +38,8 @@ public sealed class ColorFrames
 
     static double Clamp(double value, double low, double high) => Math.Max(low, Math.Min(high, value));
 
+    const double SlowFrameMs = 300;
+
     public ColorFrames(double delay = 120)
     {
         MinimumDelay = Clamp(double.IsFinite(delay) ? delay : 120, 0, 500);
@@ -79,18 +81,23 @@ public sealed class ColorFrames
         if (previous is not null)
         {
             var interval = time - previous.Time;
-            if (interval <= 1000)
+            if (interval > 1000) Intervals.Clear();
+            Intervals.Add(interval);
+            if (Intervals.Count > 24) Intervals.RemoveAt(0);
+            var recentCount = Math.Min(Intervals.Count, 3);
+            var slowCount = Intervals.TakeLast(recentCount).Count(gap => gap >= SlowFrameMs);
+            // Ignore a lone stall in a fast stream. Resume interpolation after three timely arrivals.
+            if (slowCount * 2 > recentCount || (Delay == 0 && slowCount > 0))
             {
-                Intervals.Add(interval);
-                if (Intervals.Count > 24) Intervals.RemoveAt(0);
-                Delay = Clamp(Intervals.Max() + 50, MinimumDelay, 500);
+                Delay = 0;
+                Frames.Clear();
+                playback = time;
+                sampledAt = time;
             }
             else
             {
-                Intervals.Clear();
-                Delay = MinimumDelay;
-                playback = null;
-                sampledAt = null;
+                var timely = Intervals.Where(gap => gap < SlowFrameMs);
+                Delay = Clamp(timely.Max() + 50, MinimumDelay, 500);
             }
         }
         Frames.Add(new Frame(time, decoded));

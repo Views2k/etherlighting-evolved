@@ -25,7 +25,8 @@ export function smoothColor(previous, target, elapsed) {
 
 export const portInk = () => '#ffffff';
 
-// Buffer confirmed frames; slow arrivals never grant permission to predict output.
+// Below about three updates per second, show confirmed colors on arrival.
+const SLOW_FRAME_MS = 300;
 export class ColorFrames {
   constructor(delay = 120) {
     this.minimumDelay = clamp(Number.isFinite(delay) ? delay : 120, 0, 500);
@@ -41,14 +42,20 @@ export class ColorFrames {
     if (!decoded) return false;
     if (previous) {
       const interval = time - previous.time;
-      if (interval <= 1000) {
-        this.intervals.push(interval);
-        if (this.intervals.length > 24) this.intervals.shift();
-        this.delay = clamp(Math.max(...this.intervals) + 50, this.minimumDelay, 500);
+      if (interval > 1000) this.intervals.length = 0;
+      this.intervals.push(interval);
+      if (this.intervals.length > 24) this.intervals.shift();
+      const recent = this.intervals.slice(-3);
+      const slowCount = recent.filter(gap => gap >= SLOW_FRAME_MS).length;
+      // Ignore a lone stall in a fast stream. Resume interpolation after three timely arrivals.
+      if (slowCount > recent.length / 2 || (this.delay === 0 && slowCount > 0)) {
+        this.delay = 0;
+        this.frames.length = 0;
+        this.playback = time;
+        this.sampledAt = time;
       } else {
-        this.intervals.length = 0;
-        this.delay = this.minimumDelay;
-        this.playback = null; this.sampledAt = null;
+        const timely = this.intervals.filter(gap => gap < SLOW_FRAME_MS);
+        this.delay = clamp(Math.max(...timely) + 50, this.minimumDelay, 500);
       }
     }
     this.frames.push({time, colors: decoded});
@@ -140,7 +147,8 @@ export function createPortAnimator(getElement, environment = globalThis, {onPain
           if (!element?.isConnected) { element = getElement(Number(port)); if (element) elements.set(port, element); }
           if (!element) continue;
           const previous = displayed.get(port);
-          const color = reducedMotion.matches ? target : smoothColor(previous, target, elapsed);
+          const live = !preview || !previewPorts.includes(port);
+          const color = reducedMotion.matches || (live && frames.delay === 0) ? target : smoothColor(previous, target, elapsed);
           const css = rgbCss(color);
           const prior = painted.get(element);
           const ink = portInk();

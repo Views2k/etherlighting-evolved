@@ -79,14 +79,33 @@ test('a late sample changes playback pace without rewinding or jumping ahead', (
 test('cadence evidence expires after interruption and stale output holds exactly', () => {
   const frames = new ColorFrames();
   for (let time = 0; time <= 1600; time += 400) frames.push({1: [time / 10, 0, 0]}, time);
-  assert.equal(frames.delay, 450);
+  assert.equal(frames.delay, 0);
   assert.deepEqual(frames.sample(5000), {1: [160, 0, 0]});
   assert.deepEqual(frames.sample(6000), {1: [160, 0, 0]});
   frames.push({1: [0, 255, 0]}, 10000);
-  assert.equal(frames.delay, 120);
-  assert.deepEqual(frames.sample(11000), {1: [0, 255, 0]});
+  assert.equal(frames.delay, 0);
+  assert.deepEqual(frames.sample(10000), {1: [0, 255, 0]});
   frames.push({1: [255, 255, 255]}, 9999);
   assert.deepEqual(frames.latest(), {1: [0, 255, 0]});
+});
+
+test('slow confirmed colors reach the next paint and fast playback resumes without replaying old colors', () => {
+  const frames = new ColorFrames();
+  let time = 0, level = 0;
+  frames.push({1: [0, 0, 0]}, time);
+  for (const gap of [323, 407, 502, 132, 627, 800, 1200]) {
+    time += gap;
+    frames.push({1: [++level, 0, 0]}, time);
+    assert.deepEqual(frames.sample(time)[1], [level, 0, 0]);
+    assert.deepEqual(frames.sample(time + 30)[1], [level, 0, 0]);
+  }
+  for (let i = 0; i < 10; i++) {
+    time += 40;
+    frames.push({1: [level + i + 1, 0, 0]}, time);
+    const shown = frames.sample(time)[1][0];
+    assert.ok(shown >= level && shown <= level + i + 1);
+  }
+  assert.equal(frames.delay, 120);
 });
 
 test('neutral port labels retain 4.5 contrast in every theme through lighting colors and selection', async () => {
@@ -155,13 +174,20 @@ test('ambient feedback receives the displayed frame and follows the animator lif
   animator.pushFrame({1:'#0011ff',8:'#ff22aa'},0); mock.flush(10);
   animator.pushFrame({1:'#ffaa00',8:'#aa33ff'},400); mock.flush(500);
   assert.equal(samples.length,2);
+  assert.equal(styles.get('1'), rgbCss([255,170,0]));
+  assert.equal(styles.get('8'), rgbCss([170,51,255]));
+  animator.setPreview(() => ({1:'#000000'}));
+  mock.flush(508);
+  assert.equal(styles.get('1'), rgbCss(smoothColor([255,170,0], [0,0,0], 8)));
+  assert.equal(styles.get('8'), rgbCss([170,51,255]));
   animator.stop(); mock.flush(510);
-  assert.equal(samples.length,2);
-  mock.motion(true); animator.pushFrame({1:'#ffffff',8:'#ffffff'},600); mock.flush(610);
   assert.equal(samples.length,3);
+  animator.setPreview(null);
+  mock.motion(true); animator.pushFrame({1:'#ffffff',8:'#ffffff'},600); mock.flush(610);
+  assert.equal(samples.length,4);
   assert.equal(mock.queue.size,0);
   animator.dispose(); mock.flush(620);
-  assert.equal(samples.length,3);
+  assert.equal(samples.length,4);
 });
 
 test('optional feedback failure cannot interrupt port playback', () => {
@@ -251,7 +277,7 @@ test('a failing preview yields to confirmed output and is not retried on each fr
   assert.equal(styles.get('--port-color'), rgbCss([255, 0, 0]));
   assert.equal(mock.queue.size, 1);
   for (const time of [30, 50, 70]) mock.flush(time);
-  animator.pushFrame({1: '#00ff00'}, 1000); mock.flush(2000);
+  animator.pushFrame({1: '#00ff00'}, 200); mock.flush(2000);
   assert.equal(calls, 1, 'a broken draft must not throw again on every paint or telemetry update');
   assert.deepEqual(mock.warnings, ['Port preview failed; showing confirmed lighting.']);
   assert.equal(styles.get('--port-color'), rgbCss(smoothColor([255, 0, 0], [0, 255, 0], 80)));
@@ -290,7 +316,7 @@ test('a draft that fails after painting returns to confirmed color without blend
   const preview = () => { calls++; if (broken) throw new Error('invalid changed draft'); return {1: '#00ff00'}; };
   animator.setPreview(preview); animator.pushFrame({1: '#00aaff', 8: '#ff0000'}, 0); mock.flush(10);
   assert.equal(styles.get(1), rgbCss([0, 255, 0]));
-  broken = true; animator.pushFrame({1: '#00aaff', 8: '#0000ff'}, 1000); mock.flush(2000);
+  broken = true; animator.pushFrame({1: '#00aaff', 8: '#0000ff'}, 200); mock.flush(2000);
   assert.equal(styles.get(1), rgbCss([0, 170, 255]));
   assert.equal(styles.get(8), rgbCss(smoothColor([255, 0, 0], [0, 0, 255], 80)), 'unrelated live ports retain their interpolation');
   mock.flush(2010); assert.equal(calls, 2);

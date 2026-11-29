@@ -129,7 +129,7 @@ export function createProfilePreviews(initialState, environment = globalThis) {
       if (!visible.has(item.element)) continue;
       const colors=item.active ? live : profileColors(item.scene,state,time,item.animation);
       for (const [id,bar] of item.bars) {
-        const target=colors[id] || [0,0,0], color=motion.matches ? target : smoothColor(item.colors.get(id),target,elapsed), css=rgbCss(color);
+        const target=colors[id] || [0,0,0], color=motion.matches || (item.active && frames.delay===0) ? target : smoothColor(item.colors.get(id),target,elapsed), css=rgbCss(color);
         if (item.styles.get(id)!==css) {bar.style.backgroundColor=css;item.styles.set(id,css);}
         item.colors.set(id,color);
       }
