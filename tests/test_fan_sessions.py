@@ -62,7 +62,10 @@ async def disconnected(engine, switch, monkeypatch):
         raise UnreachableError("fixture: the switch cannot be reached")
 
     monkeypatch.setattr(switch, "connect", unreachable)
+    await switch.close()
     engine.connected = False
+    with pytest.raises(UnreachableError):
+        await engine.switch.connect()
     await asyncio.sleep(0)
 
 
