@@ -1,8 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.7.3
 
-- The port map shows the latest confirmed colors on the next paint when switch updates arrive slowly. It resumes smooth transitions when updates become frequent again.
+- When live updates slow down, the desktop and browser port maps show each new color as soon as the switch confirms it. Smooth transitions resume when updates arrive more frequently.
+- Switch connections now use AsyncSSH 2.24.2.
 
 ## 0.7.2
 
