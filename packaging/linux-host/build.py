@@ -49,7 +49,8 @@ def main():
                         and not item.name.endswith(".test.mjs") and item.name != "logo.png"):
                     shutil.copyfile(item, target / item.name)
         (app / "runtime").mkdir()
-        shutil.copy2(node, app / "runtime/node")
+        shutil.copyfile(node, app / "runtime/node")
+        (app / "runtime/node").chmod(0o755)
         notices = app / "licenses"
         notices.mkdir()
         shutil.copyfile(node.parents[1] / "LICENSE", notices / "Node-LICENSE.txt")
@@ -78,7 +79,13 @@ def main():
         for name in ("preinst", "prerm"):
             shutil.copyfile(HERE / "check-stopped", control / name)
             os.chmod(control / name, 0o755)
+        # CI tool caches can contain group- or world-writable binaries. Set package permissions
+        # independently of the build account's umask and of the original tool permissions.
+        for item in [package, *package.rglob("*")]:
+            if not item.is_symlink():
+                item.chmod(0o755 if item.is_dir() or item.stat().st_mode & 0o100 else 0o644)
         subprocess.run(["dpkg-deb", "--root-owner-group", "-Zzstd", "-z3", "--build", package, deb], check=True)
+        subprocess.run([sys.executable, "-I", HERE / "verify_files.py", deb], check=True)
 
 
 if __name__ == "__main__":
