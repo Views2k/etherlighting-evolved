@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Etherlighting Evolved Rack
+Comment=Open the lighting workspace on this server
+Exec=/usr/bin/env EE_SYSTEMD_CLIENT=1 /usr/lib/etherlighting-host/client/EtherlightingEvolved --url http://127.0.0.1:4180/
+Icon=/usr/lib/etherlighting-host/client/etherlighting-evolved.png
+Categories=Network;Utility;
+Terminal=false

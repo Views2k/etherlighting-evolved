@@ -8,6 +8,10 @@ namespace EtherlightingEvolved.Native;
 
 internal static class WorkspaceTransport
 {
+    internal static bool UsesSystemHost(Uri workspace) =>
+        OperatingSystem.IsLinux() && Environment.GetEnvironmentVariable("EE_SYSTEMD_CLIENT") == "1" &&
+        workspace.Scheme == "http" && workspace.Host == "127.0.0.1" && workspace.Port == 4180;
+
     internal static bool UsesPeerLookup(Uri workspace, bool linux) =>
         linux && workspace.Scheme == Uri.UriSchemeHttps && workspace.UserInfo.Length == 0 &&
         workspace.HostNameType == UriHostNameType.Dns && workspace.IdnHost.EndsWith(".ts.net", StringComparison.OrdinalIgnoreCase) &&
@@ -16,6 +20,22 @@ internal static class WorkspaceTransport
     internal static SocketsHttpHandler CreateHandler(Uri workspace, DecompressionMethods decompression = DecompressionMethods.None)
     {
         var handler = new SocketsHttpHandler { UseProxy = false, AutomaticDecompression = decompression };
+        if (UsesSystemHost(workspace))
+        {
+            handler.AllowAutoRedirect = false;
+            handler.ConnectCallback = async (context, token) =>
+            {
+                if (!IsWorkspaceEndpoint(workspace, context.DnsEndPoint)) throw new IOException("Invalid local workspace address.");
+                var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+                try
+                {
+                    await socket.ConnectAsync(new UnixDomainSocketEndPoint("/run/etherlighting-host.sock"), token).ConfigureAwait(false);
+                    return new NetworkStream(socket, ownsSocket: true);
+                }
+                catch { socket.Dispose(); throw; }
+            };
+            return handler;
+        }
         // A LAN workspace gets its device key only from EeApi, and no redirect can take the key to another address.
         if (Core.WorkspaceAddress.IsLan(workspace))
         {
@@ -111,7 +131,7 @@ internal static class WorkspaceTransport
         socket.Options.KeepAliveInterval = TimeSpan.FromSeconds(20);
         var address = new UriBuilder(workspace) { Scheme = workspace.Scheme == "https" ? "wss" : "ws", Path = "/api/ws" }.Uri;
         // A LAN stream carries the device key, so it uses the request handler, which has no proxy and no redirects.
-        return UsesPeerLookup(workspace, OperatingSystem.IsLinux()) || Core.WorkspaceAddress.IsLan(workspace)
+        return UsesSystemHost(workspace) || UsesPeerLookup(workspace, OperatingSystem.IsLinux()) || Core.WorkspaceAddress.IsLan(workspace)
             ? socket.ConnectAsync(address, http, token)
             : socket.ConnectAsync(address, token);
     }

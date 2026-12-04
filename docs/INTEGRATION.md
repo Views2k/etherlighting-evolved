@@ -49,7 +49,7 @@ The effect catalog includes parameter types, ranges, units, choices, independent
 
 The workspace subscribes before restoring initial state so delayed connection results reach the login screen. Connecting, recovery, pending handoff, and failure states have separate handling. A successful HTTP response alone does not establish that cleanup or a physical lighting change occurred; use the corresponding engine result and device acceptance checks.
 
-Source mode starts in an isolated simulator by default. Live mode uses the existing engine settings and credential store. It needs the Windows application instance lock, so live mode runs on Windows only. On macOS and Linux only the simulator works; with `EE_PREVIEW_LIVE=1` the engine cannot take the lock and the gateway stops at startup. Gateway preferences, engine data, and simulator data have separate locations described in [DEVELOPMENT.md](DEVELOPMENT.md#data-and-generated-files).
+Source mode starts in an isolated simulator by default. Live mode uses the existing engine settings and credential store. Windows uses its named application mutex. On Ubuntu, the [system service](LINUX-HOST.md) holds a Linux instance lock and serves the rack account over a systemd-owned Unix socket. Gateway preferences, engine data, and simulator data have separate locations described in [DEVELOPMENT.md](DEVELOPMENT.md#data-and-generated-files).
 
 Closing the web session uses `/api/workspace/close` to coordinate engine shutdown, private access cleanup and the LAN listener. The gateway answers its Tailscale settings, LAN access settings and workspace close routes itself.
 

@@ -41,6 +41,7 @@ from .transport import (
     Transport,
     TransportError,
     UnreachableError,
+    enrolled_fingerprint,
 )
 
 log = logging.getLogger(__name__)
@@ -970,6 +971,12 @@ class SessionManager:
         host = host.strip()
         if not host:
             raise LoginError("missing_host", "Enter the switch's IP address", 400)
+        try:
+            enrolled = enrolled_fingerprint(host, port)
+        except TransportError as exc:
+            raise LoginError("host_policy", str(exc), 403) from exc
+        if enrolled and enrolled != fingerprint:
+            raise LoginError("host_policy", "Switch identity is managed by the Linux host administrator.", 403)
         async with self._lock:
             pinned = self._saved_host_key(host, port)
             if pinned == fingerprint:

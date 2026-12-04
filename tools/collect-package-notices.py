@@ -10,6 +10,7 @@ import json
 import re
 import shutil
 import sys
+import sysconfig
 from pathlib import Path
 
 NOTICE_WORDS = ('license', 'licence', 'copying', 'notice')
@@ -40,7 +41,8 @@ def collect_python(app: Path, destination: Path, index: list[str]) -> int:
 
     mapping = importlib.metadata.packages_distributions()
     names = set()
-    archive = CArchiveReader(str(app / 'engine/EEEngine.exe')).open_embedded_archive('PYZ.pyz')
+    engine = app / 'engine' / ('EEEngine.exe' if sys.platform == 'win32' else 'EEEngine')
+    archive = CArchiveReader(str(engine)).open_embedded_archive('PYZ.pyz')
     for module in archive.toc:
         if not module.startswith('etherlighting_evolved'):
             names.update(mapping.get(module.split('.')[0], []))
@@ -60,7 +62,10 @@ def collect_python(app: Path, destination: Path, index: list[str]) -> int:
                     if doc and any(word in doc.lower() for word in ('copyright', 'license')):
                         details.append(doc)
             (folder / 'SOURCE-NOTICE.txt').write_text('\n\n'.join(details) + '\n', encoding='utf-8')
-    shutil.copyfile(Path(sys.base_prefix) / 'LICENSE.txt', destination / 'Python-LICENSE.txt')
+    license_file = Path(sys.base_prefix) / 'LICENSE.txt'
+    if not license_file.is_file():
+        license_file = Path(sysconfig.get_path('stdlib')) / 'LICENSE.txt'
+    shutil.copyfile(license_file, destination / 'Python-LICENSE.txt')
     return len(names)
 
 

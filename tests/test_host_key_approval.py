@@ -74,6 +74,30 @@ def ssh(port, store):
 
 
 @pytest.mark.anyio
+async def test_enrolled_host_checks_ssh_target_and_identity_before_login(tmp_path, monkeypatch):
+    key, events = asyncssh.generate_private_key("ssh-ed25519"), []
+    store = HostKeyStore(tmp_path / "known_switches.json")
+    monkeypatch.setenv("EE_SYSTEMD_HOST", "1")
+    async with ssh_server(key, events) as port:
+        monkeypatch.setenv("EE_SWITCH_ADDRESS", "127.0.0.1")
+        monkeypatch.setenv("EE_SWITCH_PORT", str(port))
+        monkeypatch.setenv("EE_SWITCH_FINGERPRINT", FP_B)
+        with pytest.raises(TransportError, match="fingerprint enrolled"):
+            await ssh(port, store).connect()
+        assert not events and store.get("127.0.0.1", port) is None
+        monkeypatch.setenv("EE_SWITCH_FINGERPRINT", key.get_fingerprint("sha256"))
+        for target in (SSHTransport("192.0.2.45", port=port, host_keys=store), ssh(1, store),
+                       SSHTransport("127.0.0.1", port=port, key_file="unused", host_keys=store)):
+            with pytest.raises(TransportError, match="permits only"):
+                await target.connect()
+        assert not events
+        transport = ssh(port, store)
+        await transport.connect()
+        await transport.close()
+        assert [kind for kind, _ in events] == ["begin_auth", "password"]
+
+
+@pytest.mark.anyio
 async def test_first_connection_sends_the_password_and_saves_the_key(tmp_path, caplog):
     key, events = asyncssh.generate_private_key("ssh-ed25519"), []
     fingerprint = key.get_fingerprint("sha256")

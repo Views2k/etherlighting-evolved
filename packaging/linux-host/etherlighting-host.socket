@@ -1,0 +1,12 @@
+[Unit]
+Description=Etherlighting Evolved rack workspace
+ConditionPathExists=/etc/etherlighting-host/enrollment.conf
+
+[Socket]
+ListenStream=/run/etherlighting-host.sock
+FileDescriptorName=ee-workspace
+SocketMode=0600
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

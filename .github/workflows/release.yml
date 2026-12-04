@@ -153,6 +153,11 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        if: runner.os == 'Linux'
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
       - name: Install pinned dependencies
         shell: bash
         run: |
@@ -165,6 +170,12 @@ jobs:
         run: |
           $platform = if ($IsMacOS) { 'osx' } else { 'linux' }
           ./desktop/publish.ps1 -Runtime @("$platform-x64", "$platform-arm64") -PythonExe "$PWD/.venv/bin/python"
+      - name: Build and exercise the Ubuntu rack host
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          .venv/bin/python packaging/linux-host/build.py
+          bash packaging/linux-host/check-package.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: release-${{ matrix.runner }}
@@ -174,6 +185,7 @@ jobs:
           path: |
             outputs/native/EtherlightingEvolved-*-osx-*.zip
             outputs/native/EtherlightingEvolved-*-linux-*.tar.gz
+            outputs/native/EtherlightingEvolved-*-linux-host-amd64.deb
 
   release:
     name: Release

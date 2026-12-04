@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import ctypes
+import errno
+import os
+import socket
 import sys
 from ctypes import wintypes
 
@@ -25,6 +28,20 @@ class AppInstanceLock:
         self._kernel = None
 
     def __enter__(self):
+        if sys.platform == "linux" and os.environ.get("EE_SYSTEMD_HOST") == "1":
+            if self._handle is not None:
+                raise AppLockError("The app lock is already held.")
+            lock = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+            try:
+                # The kernel releases this name on exit, including after a crash.
+                lock.bind("\0" + self.name)
+            except OSError as exc:
+                lock.close()
+                if exc.errno == errno.EADDRINUSE:
+                    raise AlreadyRunningError("Another EE engine already controls this host.") from exc
+                raise AppLockError("Could not reserve switch control.") from exc
+            self._handle = lock
+            return self
         if sys.platform != "win32":
             raise AppLockError("Switch control requires the Windows app lock.")
         if self._handle is not None:
@@ -47,6 +64,8 @@ class AppInstanceLock:
 
     def __exit__(self, *_):
         handle, self._handle = self._handle, None
-        if handle is not None:
+        if isinstance(handle, socket.socket):
+            handle.close()
+        elif handle is not None:
             self._kernel.CloseHandle(handle)
         self._kernel = None

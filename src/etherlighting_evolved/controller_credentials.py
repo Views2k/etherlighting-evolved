@@ -1,4 +1,4 @@
-"""Explicit controller reconnect credentials protected for the current Windows user."""
+"""Opt-in UniFi reconnect login protected for the Windows user or Linux host service."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from .controller import (
     validate_api_key,
     validate_controller_kind,
 )
-from .credentials import CredentialStoreError, _dpapi
+from .credentials import CredentialStoreError, _dpapi, protect_record, protection_name
 from .storage import atomic_write_bytes
 
 
@@ -81,12 +81,12 @@ class ControllerLoginStore:
             raise CredentialStoreError("Could not read the saved controller login. Connect and save it again.") from exc
         if (not isinstance(envelope, dict)
                 or set(envelope) != {"version", "protection", "purpose", "data"}
-                or envelope.get("version") != 1 or envelope.get("protection") != "windows-dpapi"
+                or envelope.get("version") != 1 or envelope.get("protection") != protection_name()
                 or envelope.get("purpose") != "unifi-controller-login"):
             raise CredentialStoreError("The saved controller login is invalid. Connect and save it again.")
         try:
             encrypted = base64.b64decode(envelope["data"], validate=True)
-            payload = json.loads(_dpapi(encrypted, decrypt=True).decode("utf-8"))
+            payload = json.loads(protect_record(encrypted, b"ee-controller-login", _dpapi, decrypt=True))
             return self._validate(payload)
         except (CredentialStoreError, TypeError, ValueError, UnicodeError) as exc:
             raise CredentialStoreError(
@@ -95,10 +95,11 @@ class ControllerLoginStore:
     def save(self, record: dict) -> None:
         payload = self._validate(record)
         try:
-            encrypted = _dpapi(json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+            encoded = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+            encrypted = protect_record(encoded, b"ee-controller-login", _dpapi)
         except CredentialStoreError as exc:
-            raise CredentialStoreError("Windows could not protect the controller login. Try saving it again.") from exc
-        envelope = json.dumps({"version": 1, "protection": "windows-dpapi", "purpose": "unifi-controller-login",
+            raise CredentialStoreError("Could not protect the controller login. Try saving it again.") from exc
+        envelope = json.dumps({"version": 1, "protection": protection_name(), "purpose": "unifi-controller-login",
                                "data": base64.b64encode(encrypted).decode("ascii")}).encode("utf-8")
         try:
             atomic_write_bytes(self.path, envelope)

@@ -57,6 +57,10 @@ On a USW-Pro-XG-8-PoE, two programs can keep running after EE closes:
 
 Both directories are readable only by the SSH user and live in the switch's memory, so a switch restart removes them. **Handoff to UniFi** in Settings stops both, and **Switch control** on the Fans page stops fan control.
 
+## Ubuntu rack host
+
+The Ubuntu host runs with a dedicated dynamic user, a private state directory, and hidden user home directories. The enrolled rack user opens a mode-0600 Unix socket. SSH connects to the enrolled switch address and port and checks the administrator-pinned host key before authentication. User SSH keys and agents are disabled for this connection. Switch and controller logins use separate encryption contexts with a systemd-protected service credential. The administrator enrolls an optional local controller HTTPS origin. See the [rack host guide](docs/LINUX-HOST.md).
+
 ## Access model
 
 The engine listens on `127.0.0.1` on a port chosen at each start and accepts only requests that carry the engine token. The workspace gateway listens on `127.0.0.1:4180`. When that port is taken, the desktop app uses the next free port up to 4199; its demo starts at port 4190. The gateway adds the token to the requests it forwards. It accepts only requests addressed to `127.0.0.1` or `localhost` on its own port, refuses API and WebSocket requests that a browser marks as coming from another website (`Origin` and `Sec-Fetch-Site`), and refuses request bodies over 1 MiB.

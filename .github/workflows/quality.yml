@@ -327,6 +327,21 @@ jobs:
             exit 1
           fi
           .venv/bin/python -c 'from PIL import Image; import sys; im=Image.open(sys.argv[1]); assert im.size == tuple(map(int,sys.argv[2].split("x"))) and any(lo < hi for lo,hi in im.convert("RGB").getextrema())' "$out/shot.png" "$size"
+      - name: Build and exercise the Ubuntu rack host
+        if: runner.os == 'Linux'
+        run: |
+          .venv/bin/python -m pytest -q tests/test_linux_host_policy.py tests/test_host_key_approval.py
+          .venv/bin/python packaging/linux-host/build.py
+          bash packaging/linux-host/check-package.sh
+      - name: Keep the verified Ubuntu host package
+        if: runner.os == 'Linux' && success()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: EtherlightingEvolved-rack-host-${{ github.sha }}
+          retention-days: 30
+          compression-level: 0
+          if-no-files-found: error
+          path: outputs/native/EtherlightingEvolved-*-linux-host-amd64.deb
       - name: Keep native verification evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -339,6 +354,7 @@ jobs:
             outputs/native-check/*.png
             outputs/native-check/package/shot.png
             outputs/native-check/package/shot-error.txt
+            outputs/native-check/rack/shot.png
             outputs/native/*.log
       - name: Keep verified desktop client archives
         if: success()
