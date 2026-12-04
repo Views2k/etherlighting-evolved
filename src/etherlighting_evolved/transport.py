@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import ipaddress
 import json
 import logging
+import os
 import random
 import re
 import secrets
@@ -78,6 +80,21 @@ SSH_FINGERPRINT = r"^SHA256:[A-Za-z0-9+/]{43}$"
 # Addresses whose changed key is kept for review. A client that probes many addresses cannot grow it further.
 PRESENTED_LIMIT = 32
 UNREADABLE_HOST_KEYS = "The saved SSH host keys in known_switches.json could not be read. Check the EE data folder."
+
+
+def enrolled_fingerprint(host: str, port: int) -> str | None:
+    if os.environ.get("EE_SYSTEMD_HOST") != "1":
+        return None
+    try:
+        allowed = ipaddress.ip_address(os.environ["EE_SWITCH_ADDRESS"])
+        target = ipaddress.ip_address(host)
+        allowed_port = int(os.environ["EE_SWITCH_PORT"])
+        fingerprint = os.environ["EE_SWITCH_FINGERPRINT"]
+    except (KeyError, ValueError) as exc:
+        raise TransportError("Configure the switch address, port and SSH fingerprint on Linux.") from exc
+    if target != allowed or port != allowed_port or not re.fullmatch(SSH_FINGERPRINT, fingerprint):
+        raise TransportError("The Linux host permits only its configured switch and SSH identity.")
+    return fingerprint
 
 
 def _key_type(key) -> str | None:
@@ -475,6 +492,9 @@ class SSHTransport(Transport):
         store = self.host_keys
         # Read before any network I/O, so an unreadable store ends the attempt before the switch is contacted.
         pinned = store.get(self.host, self.port) if store is not None else None
+        enrolled = enrolled_fingerprint(self.host, self.port)
+        if enrolled and self.key_file:
+            raise TransportError("The Linux host permits only switch password authentication.")
         rejection: TransportError | None = None
 
         class PinnedHostClient(asyncssh.SSHClient):
@@ -484,6 +504,9 @@ class SSHTransport(Transport):
                 if store is None:
                     # Without a store the key could be neither checked nor saved.
                     rejection = TransportError("EE has no place to save SSH host keys, so it did not connect.")
+                    return False
+                if enrolled is not None and fingerprint != enrolled:
+                    rejection = TransportError("SSH identity differs from the fingerprint enrolled on the Linux host.")
                     return False
                 if pinned is None or pinned == fingerprint:
                     store.clear_presented(transport.host, transport.port)

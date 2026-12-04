@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Ubuntu 24.04 x64 can host switch lighting and the rack touchscreen on the same machine. The host starts at boot and checks the enrolled switch's SSH fingerprint at each connection.
+
 ## 0.7.3
 
 - When live updates slow down, the desktop and browser port maps show each new color as soon as the switch confirms it. Smooth transitions resume when updates arrive more frequently.

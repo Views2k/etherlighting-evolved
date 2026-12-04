@@ -7,6 +7,7 @@ import hmac
 import http.client
 import ipaddress
 import json
+import os
 import re
 import socket
 import ssl
@@ -38,7 +39,12 @@ def controller_origin(value: str) -> str:
         host = parsed.hostname.encode("idna").decode("ascii").lower()
         if ":" in host:
             host = f"[{host}]"
-        return f"https://{host}" + (f":{port}" if port is not None else "")
+        origin = f"https://{host}" + (f":{port}" if port is not None else "")
+        if os.environ.get("EE_SYSTEMD_HOST") == "1":
+            expected = urlsplit(os.environ.get("EE_CONTROLLER_ORIGIN", ""))
+            if expected.hostname != parsed.hostname or (expected.port or 443) != (port or 443):
+                raise ControllerError("host_policy", "Use the UniFi controller enrolled on the Linux host.", 403)
+        return origin
     except (AttributeError, UnicodeError, ValueError) as exc:
         raise ControllerError("invalid_url", "Enter the controller's HTTPS address, including its port.") from exc
 

@@ -121,6 +121,8 @@ and port-name refusals carry `message` without `code`.
 | 403 | `private_access_denied` | The Tailscale identity is not approved, or the path cannot be opened through private access |
 | 403 | `lan_access_denied`, `lan_pairing_required`, `lan_pairing_failed` | LAN access refusals; see [LAN access](#lan-access) |
 | 404 | `not_found` | No such zone, rule, preset, schedule, history entry or paired device |
+| 403 | `host_policy` | The Ubuntu host administrator manages the switch's SSH identity and the permitted controller HTTPS origin |
+| 403 | `local_only` | The Ubuntu rack host uses the local socket for workspace access |
 | 409 | `not_logged_in` | Not logged in to a switch |
 | 409 | `workspace_changed` | The `X-EE-Workspace` header names another switch session than the current one |
 | 409 | `handoff_unconfirmed` | A Handoff to UniFi has not been confirmed; lighting changes and connections wait for it |

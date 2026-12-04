@@ -52,7 +52,7 @@ The Profiles page with three saved profiles:
 
 ## Requirements
 
-- A computer with 64-bit Windows 10 or later. EE controls switches from Windows only.
+- A computer with 64-bit Windows 10 or later, or an Ubuntu 24.04 x64 server with the [rack host](docs/LINUX-HOST.md).
 - A switch from the [hardware list](docs/HARDWARE.md), its IP address, and the SSH username and password set for your devices in UniFi Network. EE signs in with that username and password; no SSH key is needed.
 - UniFi Network, if you want device names and port telemetry.
 - Tailscale on the Windows computer and on each other device, only if you want to open EE from elsewhere over an encrypted connection. LAN access works on your own network without Tailscale.
@@ -68,6 +68,7 @@ Download the files from the [releases page](https://github.com/Views2k/etherligh
 | `EtherlightingEvolved-Setup-<version>.exe` | Windows installer: the desktop app, the workspace service and the lighting engine |
 | `EtherlightingEvolved-<version>-osx-arm64.zip`, `EtherlightingEvolved-<version>-osx-x64.zip` | macOS client for Apple silicon and for Intel |
 | `EtherlightingEvolved-<version>-linux-x64.tar.gz`, `EtherlightingEvolved-<version>-linux-arm64.tar.gz` | Linux client |
+| `EtherlightingEvolved-<version>-linux-host-amd64.deb` | Ubuntu switch host and rack client |
 | `SHA256SUMS` | SHA-256 checksums of the installer and the client archives |
 | `package-verification.json` | Record of the checks the release build ran on the Windows package |
 
@@ -200,7 +201,7 @@ $env:EE_PREVIEW_LIVE = '0'
 npm start
 ```
 
-Open [the local workspace](http://127.0.0.1:4180). `npm start` also prints an administration link that works once; a browser that opens it can change the Tailscale and LAN access settings until the browser session ends or `npm start` stops. The simulator keeps its own data in `outputs/browser-preview-data/`. Set `EE_PREVIEW_LIVE` to `1` to log in to a switch instead; live mode runs on Windows only. The [development guide](docs/DEVELOPMENT.md) covers macOS and Linux, tests and the [Windows installer build](docs/DEVELOPMENT.md#windows-installer). The [desktop guide](desktop/README.md#build-and-test) covers the desktop app.
+Open [the local workspace](http://127.0.0.1:4180). `npm start` also prints an administration link that works once; a browser that opens it can change the Tailscale and LAN access settings until the browser session ends or `npm start` stops. The simulator keeps its own data in `outputs/browser-preview-data/`. On Windows, set `EE_PREVIEW_LIVE` to `1` to log in to a switch. For Ubuntu live control, install the [rack host](docs/LINUX-HOST.md). The [development guide](docs/DEVELOPMENT.md) covers macOS and Linux, tests and the [Windows installer build](docs/DEVELOPMENT.md#windows-installer). The [desktop guide](desktop/README.md#build-and-test) covers the desktop app.
 
 ## Repository layout
 

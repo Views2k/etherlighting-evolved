@@ -38,6 +38,7 @@ a = Analysis(
 pyz = PYZ(a.pure)
 exe = EXE(
     pyz, a.scripts, [], exclude_binaries=True, name="EEEngine", console=True,
-    icon=str(root / "src" / "etherlighting_evolved" / "assets" / "ee.ico"), version=str(version_file),
+    icon=str(root / "src/etherlighting_evolved/assets/ee.ico") if sys.platform == "win32" else None,
+    version=str(version_file) if sys.platform == "win32" else None,
 )
 coll = COLLECT(exe, a.binaries, a.datas, name="EEEngine")

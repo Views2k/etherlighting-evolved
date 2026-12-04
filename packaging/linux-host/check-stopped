@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+for unit in etherlighting-host.socket etherlighting-host.service; do
+    if systemctl is-active --quiet "$unit"; then
+        echo "Hand off lighting in EE and stop etherlighting-host.socket and etherlighting-host.service before replacing the running host." >&2
+        exit 1
+    fi
+done

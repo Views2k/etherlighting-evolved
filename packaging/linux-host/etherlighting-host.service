@@ -1,0 +1,43 @@
+[Unit]
+Description=Etherlighting Evolved switch host
+Requires=etherlighting-host.socket
+After=etherlighting-host.socket network-online.target
+Wants=network-online.target
+ConditionPathExists=/etc/etherlighting-host/enrollment.conf
+
+[Service]
+Sockets=etherlighting-host.socket
+ExecStart=/usr/bin/python3 -I /usr/lib/etherlighting-host/start.py
+Environment=HOME=/var/lib/etherlighting-host EE_SYSTEMD_HOST=1 EE_PREVIEW_LIVE=1 EE_RUNTIME_MODE=packaged
+Environment=EE_WORKSPACE_DATA_DIR=/var/lib/etherlighting-host/workspace
+EnvironmentFile=/etc/etherlighting-host/enrollment.conf
+LoadCredentialEncrypted=ee-login.key:/etc/etherlighting-host/login.cred
+DynamicUser=yes
+StateDirectory=etherlighting-host
+StateDirectoryMode=0700
+UMask=0077
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+InaccessiblePaths=-/etc/ssh -/run/docker.sock -/run/containerd
+ProtectSystem=strict
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+LockPersonality=yes
+LimitCORE=0
+KillMode=mixed
+TimeoutStopSec=45
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

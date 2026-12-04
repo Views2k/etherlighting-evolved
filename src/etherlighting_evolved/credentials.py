@@ -1,4 +1,4 @@
-"""Opt-in saved login protected for the current Windows user."""
+"""Opt-in switch login protected for the Windows user or Linux host service."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import base64
 import binascii
 import ctypes
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -14,6 +15,34 @@ from .storage import atomic_write_bytes
 
 class CredentialStoreError(RuntimeError):
     """A saved login could not be protected, read or removed."""
+
+
+def protection_name() -> str:
+    if sys.platform == "linux" and os.environ.get("EE_SYSTEMD_HOST") == "1":
+        return "linux-systemd-aesgcm"
+    return "windows-dpapi"
+
+
+def protect_record(data: bytes, purpose: bytes, windows_protect, *, decrypt: bool = False) -> bytes:
+    if protection_name() == "windows-dpapi":
+        return windows_protect(data, decrypt=True) if decrypt else windows_protect(data)
+    from cryptography.exceptions import InvalidTag
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+    try:
+        directory = Path(os.environ["CREDENTIALS_DIRECTORY"])
+        if not directory.is_absolute():
+            raise ValueError("invalid credential directory")
+        key = (directory / "ee-login.key").read_bytes()
+        if len(key) != 32:
+            raise ValueError("invalid credential")
+        cipher = AESGCM(key)
+        if decrypt:
+            return cipher.decrypt(data[:12], data[12:], purpose)
+        nonce = os.urandom(12)
+        return nonce + cipher.encrypt(nonce, data, purpose)
+    except (KeyError, OSError, InvalidTag, ValueError) as exc:
+        raise CredentialStoreError("EE could not unlock its saved login. Check the host service credential.") from exc
 
 
 def _dpapi(data: bytes, *, decrypt: bool = False) -> bytes:
@@ -82,23 +111,25 @@ class SavedLogin:
         if not isinstance(envelope, dict):
             raise CredentialStoreError("The saved login has an invalid format. Forget it and sign in again.")
         if "protection" in envelope or "version" in envelope:
-            if envelope.get("version") != 1 or envelope.get("protection") != "windows-dpapi":
+            if envelope.get("version") != 1 or envelope.get("protection") != protection_name():
                 raise CredentialStoreError("The saved login format is not supported. Sign in again.")
             try:
                 encrypted = base64.b64decode(envelope["data"], validate=True)
-                payload = json.loads(_dpapi(encrypted, decrypt=True).decode("utf-8"))
+                payload = json.loads(protect_record(encrypted, b"ee-switch-login", _dpapi, decrypt=True))
             except (KeyError, TypeError, ValueError, UnicodeError, binascii.Error) as exc:
                 raise CredentialStoreError("Could not unlock the saved login. Forget it and sign in again.") from exc
             return self._validate(payload)
         # An older opt-in record is usable only after protection and atomic replacement succeed.
+        if protection_name() != "windows-dpapi":
+            raise CredentialStoreError("Use an encrypted login saved on this host.")
         legacy = self._validate(envelope)
         self.save(**legacy)
         return legacy
 
     def save(self, host: str, port: int, username: str, password: str) -> None:
         payload = self._validate({"host": host, "port": port, "username": username, "password": password})
-        encrypted = _dpapi(json.dumps(payload, ensure_ascii=False).encode("utf-8"))
-        envelope = json.dumps({"version": 1, "protection": "windows-dpapi",
+        encrypted = protect_record(json.dumps(payload, ensure_ascii=False).encode("utf-8"), b"ee-switch-login", _dpapi)
+        envelope = json.dumps({"version": 1, "protection": protection_name(),
                                "data": base64.b64encode(encrypted).decode("ascii")}).encode("utf-8")
         try:
             atomic_write_bytes(self.path, envelope)

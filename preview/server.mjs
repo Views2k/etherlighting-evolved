@@ -37,7 +37,7 @@ function lanRoute(url){
 // The returned server is not listening yet. Every way the workspace closes (the close request, the desktop parent
 // exiting, a signal or a listen failure) goes through the same state, so private access cannot be reopened while
 // the engine is shutting down.
-export function createWorkspaceServer({root,port,live,backendPort,token,child,diagnostics,privateAccess,lanAccess,admin,closeWorkspace,keepAvailable=keepPrivateAccessAvailable,exit=code=>process.exit(code)}) {
+export function createWorkspaceServer({root,port,live,backendPort,token,child,diagnostics,privateAccess,lanAccess,admin,closeWorkspace,localOnly=false,keepAvailable=keepPrivateAccessAvailable,exit=code=>process.exit(code)}) {
   const allowed = new Set([`127.0.0.1:${port}`,`localhost:${port}`]);
   // Browsers omit Origin on simple cross-site GETs such as an <img> source, but they still send Sec-Fetch-Site, and
   // some engine GET routes have side effects. API calls are accepted only from the workspace page or from clients
@@ -62,8 +62,8 @@ export function createWorkspaceServer({root,port,live,backendPort,token,child,di
   // The LAN listener closes too; both keep their saved settings for the next start.
   async function closePrivate(){
     privateRetry.stop();
-    const [result]=await Promise.all([live?privateAccess.shutdown():privateAccess.close(),lanAccess.close()]);
-    if(live&&result.route==='unconfirmed')diagnostics.record('private_route_cleanup_unconfirmed');
+    const [result]=await Promise.all([live&&!localOnly?privateAccess.shutdown():privateAccess.close(),lanAccess.close()]);
+    if(live&&!localOnly&&result.route==='unconfirmed')diagnostics.record('private_route_cleanup_unconfirmed');
   }
   function stop(){workspaceClosing=true;void closePrivate().catch(()=>{});server.close();child.stdin.end('quit\n');}
   // For a desktop that quits after a close that was not confirmed: no further release is attempted. The engine is told
@@ -88,6 +88,13 @@ export function createWorkspaceServer({root,port,live,backendPort,token,child,di
   }
   const server=http.createServer(async(req,res)=>{
     if (!permitted(req,req.url.startsWith('/api/'))) {refuse(res,403,'forbidden','Requests from other websites are not allowed.');return;}
+    if(localOnly && (req.url.startsWith('/api/private-access') || req.url.startsWith('/api/lan-access'))){
+      if(req.method==='GET' && ['/api/private-access','/api/lan-access'].includes(req.url)){
+        res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});
+        res.end(JSON.stringify({available:false,enabled:false,ready:false,can_configure:false,can_close_workspace:false,local:true}));
+      }else refuse(res,403,'local_only','This host uses a local system socket.');
+      return;
+    }
     // A browser opened by the desktop app or with the printed link trades its code for the cookies, and the redirect
     // takes the code out of the address bar. The Tailscale and LAN gateways always send an Origin header, so a request
     // from a remote device never redeems a code.
@@ -241,6 +248,11 @@ export function startupLines({port,desktopHost,admin}){
 export async function startWorkspace() {
   const runtime=resolveRuntimeConfig();
   const {root,port,live,directory}=runtime;
+  const systemHost=process.env.EE_SYSTEMD_HOST==='1';
+  if(process.platform==='linux' && live && !systemHost) throw new Error('Use the EE Linux host service for live switch control.');
+  if(systemHost && (process.platform!=='linux' || process.env.LISTEN_PID!==String(process.pid) ||
+    process.env.LISTEN_FDS!=='1' || process.env.LISTEN_FDNAMES!=='ee-workspace' ||
+    !process.env.CREDENTIALS_DIRECTORY || !live)) throw new Error('Start the Linux host with its system service and socket.');
   // The Tailscale CLI inherits this process's environment, so the key leaves it before any child process starts.
   const adminKey=runtime.adminKey??randomBytes(32).toString('hex');delete process.env.EE_ADMIN_KEY;
   const admin=createAdminAccess({key:adminKey,port});
@@ -278,7 +290,7 @@ export async function startWorkspace() {
       upstream.setTimeout(20000,()=>upstream.destroy(new Error('release_timeout')));upstream.on('error',reject);upstream.end();
     })
   });
-  const workspace=createWorkspaceServer({root,port,live,backendPort,token,child,diagnostics,privateAccess,lanAccess,admin,closeWorkspace});
+  const workspace=createWorkspaceServer({root,port,live,backendPort,token,child,diagnostics,privateAccess,lanAccess,admin,closeWorkspace,localOnly:systemHost});
   const {server}=workspace;
   // 'close' follows the end of the engine's output, so its last diagnostics are recorded before the gateway exits.
   child.once('close',workspace.engineExited);
@@ -294,6 +306,12 @@ export async function startWorkspace() {
     process.exit(1);
   })});
   for(const signal of ['SIGINT','SIGTERM'])process.on(signal,workspace.stop);
+  if(systemHost){
+    // systemd owns the filesystem socket and grants access to the configured rack user only.
+    // Do not start TCP gateways or print an administration link in the service journal.
+    server.listen({fd:3});
+    return;
+  }
   server.listen(port,'127.0.0.1',()=>{
     for(const line of startupLines({port,desktopHost:process.env.EE_DESKTOP_HOST,admin}))console.log(line);
     if(live){

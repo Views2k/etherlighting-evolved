@@ -58,7 +58,7 @@ Start-Process "http://127.0.0.1:4180/?admin_code=$code"
 
 To use another existing Python environment, set `EE_PREVIEW_PYTHON` to its absolute executable path before starting. The runtime also searches the checkout's `.venv` and the existing `PATH`. The desktop app, run from a source checkout, passes `EE_PREVIEW_PYTHON` to the gateway it starts; a packaged app ignores it.
 
-For a live workspace, set `EE_PREVIEW_LIVE` to `1` and start the same command. Enter credentials through the login screen. Close another live EE instance first; the live workspace takes the Windows application instance lock, so live mode runs on Windows only. Source startup does not automatically log in to the switch.
+For a live Windows workspace, set `EE_PREVIEW_LIVE` to `1` and start the same command. Enter credentials through the login screen. Close another live EE instance first; the Windows workspace takes the application instance lock. On Ubuntu, use the [rack host service](LINUX-HOST.md). Source startup does not automatically log in to the switch.
 
 | Setting | Purpose |
 | --- | --- |
